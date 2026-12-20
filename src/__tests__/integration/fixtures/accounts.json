@@ -1,21 +1,21 @@
 [
 	{
-		"id": "account-gmail-1",
-		"user_id": 42,
-		"account_id": "ga-1",
-		"origin_account_id": "google-account-fake",
-		"connector_id": "gmail",
-		"full_name": "Test User",
-		"short_name": "T",
-		"identifier": "test@example.com",
-		"picture": null,
-		"status": "active",
-		"sync_status": "ok",
 		"autologin_token": null,
-		"details": {},
+		"config": {},
+		"connector_id": "gmail",
+		"created_at": "2026-01-01T00:00:00Z",
 		"data": {},
-		"global_created_at": "2026-01-01T00:00:00Z",
-		"global_updated_at": "2026-05-21T08:00:00Z",
-		"deleted_at": null
+		"deleted_at": null,
+		"etag": "account-etag-1",
+		"full_name": "Test User",
+		"id": "account-gmail-1",
+		"identifier": "test@example.com",
+		"options": {},
+		"origin_account_id": "google-account-fake",
+		"picture": null,
+		"short_name": "T",
+		"status": "active",
+		"updated_at": "2026-05-21T08:00:00Z",
+		"user_id": 42
 	}
 ]

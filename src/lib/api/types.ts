@@ -496,10 +496,10 @@ export interface Calendar {
 	deleted_at: string | null;
 }
 
+/** Connected-account record as returned by GET /v6/accounts. */
 export interface Account {
 	id: string;
 	user_id: number;
-	account_id: string;
 	origin_account_id: string;
 	connector_id: string;
 	full_name: string | null;
@@ -507,12 +507,13 @@ export interface Account {
 	identifier: string; // email
 	picture: string | null;
 	status: string;
-	sync_status: string | null;
 	autologin_token: string | null;
-	details: Record<string, unknown>;
+	config: Record<string, unknown>;
+	options: Record<string, unknown>;
 	data: Record<string, unknown>;
-	global_created_at: string;
-	global_updated_at: string;
+	etag: string;
+	created_at: string;
+	updated_at: string;
 	deleted_at: string | null;
 }
 
