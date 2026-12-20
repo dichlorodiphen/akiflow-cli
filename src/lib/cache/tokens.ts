@@ -20,6 +20,7 @@ export interface Tokens {
 	tags?: string;
 	calendars?: string;
 	accounts?: string;
+	accounts_api_version?: 6;
 	contacts?: string;
 	last_full_sync_at?: string;
 	/** Last successful server sync for each resource, independent of other ages. */

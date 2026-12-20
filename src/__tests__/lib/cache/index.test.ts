@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiResponse } from "../../../lib/api/types";
 import { readResource, rebuild, refresh } from "../../../lib/cache";
+import { readTokens, writeTokens } from "../../../lib/cache/tokens";
 
 let dir: string;
 beforeEach(() => {
@@ -27,7 +28,7 @@ afterEach(() => {
 function fakeClient() {
 	return {
 		get: async <T>(path: string): Promise<ApiResponse<T[]>> => {
-			const resource = path.replace("/v5/", "");
+			const resource = path.split("/").at(-1);
 			return {
 				success: true,
 				message: null,
@@ -101,10 +102,29 @@ describe("rebuild", () => {
 });
 
 describe("refresh", () => {
-	test("uses stored sync_token from tokens.json", async () => {
-		await rebuild(fakeClient());
-		const summary = await refresh(fakeClient());
-		expect(summary.tasks.upserted).toBe(1);
+	test("replaces legacy accounts without passing their cursor to v6", async () => {
+		writeFileSync(join(dir, "accounts.jsonl"), '{"id":"legacy-account"}\n');
+		await writeTokens({ accounts: "v5-cursor", tasks: "existing-task-cursor" });
+		const requests = new Map<string, string | undefined>();
+		const delegate = fakeClient();
+		const client = {
+			get<T>(path: string, params: { sync_token?: string }) {
+				requests.set(path, params.sync_token);
+				return delegate.get<T>(path);
+			},
+		};
+
+		await refresh(client);
+		expect(requests.get("/v5/tasks")).toBe("existing-task-cursor");
+		expect(requests.has("/v6/accounts")).toBe(true);
+		expect(requests.get("/v6/accounts")).toBeUndefined();
+		expect(
+			(await readResource(client, "accounts")).map((row) => row.id),
+		).toEqual(["accounts-1"]);
+		expect((await readTokens()).accounts_api_version).toBe(6);
+
+		await refresh(client);
+		expect(requests.get("/v6/accounts")).toBe("token-accounts");
 	});
 });
 

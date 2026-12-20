@@ -16,7 +16,7 @@ const RESOURCES: Array<{ resource: Resource; file: string }> = [
 ];
 
 /**
- * Seed canonical stores for every v5 resource. GETs use behavioral cursors
+ * Seed canonical stores for every cached resource. GETs use behavioral cursors
  * and observe mutations. Tests can override individual endpoints by
  * calling server.respondTo() after this.
  */

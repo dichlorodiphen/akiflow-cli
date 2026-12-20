@@ -51,13 +51,21 @@ async function syncPass(
 			const tokens: Tokens = cold ? {} : await readTokens(base);
 			const summary = {} as Record<Resource, ResourceSyncSummary>;
 			for (const resource of resources) {
+				const isAccounts = resource === "accounts";
+				// The first v6 sync must replace v5 observations without reusing their cursor.
+				const previousToken =
+					isAccounts && tokens.accounts_api_version !== 6
+						? null
+						: (tokens[resource] ?? null);
 				const result = await syncResource(client, {
 					resource,
 					keyOf: (r: { id: string }) => r.id,
-					previousToken: tokens[resource] ?? null,
+					apiPath: isAccounts ? "/v6/accounts" : undefined,
+					previousToken,
 					directory: stage,
 				});
 				tokens[resource] = result.finalToken;
+				if (isAccounts) tokens.accounts_api_version = 6;
 				tokens.last_success_at ??= {};
 				tokens.last_success_at[resource] = new Date().toISOString();
 				if (resource === "tasks") {

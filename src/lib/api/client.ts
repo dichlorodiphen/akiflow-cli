@@ -273,7 +273,7 @@ export class AkiflowClient {
 	}
 
 	/**
-	 * Generic GET for any v5 resource. Composes the query string from
+	 * Generic GET for a versioned Akiflow resource. Composes the query string from
 	 * `params` (sync_token, limit) and delegates to the internal request()
 	 * which handles auth + token refresh on 401.
 	 *

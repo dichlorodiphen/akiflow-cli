@@ -790,7 +790,7 @@ curl -X GET "https://api.akiflow.com/v5/tasks?limit=100" \
 
 | Endpoint | Description |
 | ---------- | ------------- |
-| `/v5/accounts` | Connected accounts (Google, Notion, Slack, etc.) |
+| `/v6/accounts` | Connected accounts (Google, Notion, Slack, etc.) |
 | `/v5/contacts` | Contact list |
 | `/v3/notion/sync-now` | Trigger Notion sync |
 | `/web/api/v2/user` | Web user info |

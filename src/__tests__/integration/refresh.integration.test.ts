@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe("af refresh (BDD)", () => {
-	test("--rebuild --json full-syncs every resource", async () => {
+	test("--rebuild syncs every resource and cal reads the published calendar", async () => {
 		const result = await spawnCli(["refresh", "--rebuild", "--json"], {
 			env: env.env,
 		});
@@ -27,8 +27,7 @@ describe("af refresh (BDD)", () => {
 		const report = JSON.parse(result.stdout);
 		expect(report.mode).toBe("rebuild");
 		expect(report.summary).toHaveProperty("tasks");
-		// Every resource hit by the cache layer should appear in summary
-		for (const res of [
+		const resources = [
 			"tasks",
 			"events",
 			"time_slots",
@@ -37,20 +36,33 @@ describe("af refresh (BDD)", () => {
 			"calendars",
 			"accounts",
 			"contacts",
-		]) {
-			expect(report.summary).toHaveProperty(res);
+		];
+		for (const resource of resources) {
+			expect(report.summary).toHaveProperty(resource);
 		}
-		// Server should have received GETs for each resource
-		for (const res of [
-			"tasks",
-			"events",
-			"time_slots",
-			"labels",
-			"calendars",
-		]) {
-			expect(
-				server.requests.find((r) => r.url.pathname === `/v5/${res}`),
-			).toBeDefined();
-		}
+		expect(
+			server.requests.map((request) => request.url.pathname).sort(),
+		).toEqual(
+			resources
+				.map((resource) =>
+					resource === "accounts" ? "/v6/accounts" : `/v5/${resource}`,
+				)
+				.sort(),
+		);
+
+		const calendar = await spawnCli(["cal", "--date", "2026-05-21", "--json"], {
+			env: env.env,
+		});
+		expect(calendar.exitCode).toBe(0);
+		const view = JSON.parse(calendar.stdout);
+		expect(view.result).toContainEqual(
+			expect.objectContaining({
+				id: "event-meeting-1",
+				title: "Standup with Pat",
+				account: "test@example.com",
+			}),
+		);
+		expect(view.warnings ?? []).toEqual([]);
+		expect(server.requests).toHaveLength(resources.length);
 	});
 });

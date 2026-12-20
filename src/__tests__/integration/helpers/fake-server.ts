@@ -717,8 +717,18 @@ export class FakeAkiflowServer {
 			return json({ success: true, data: copy([...this.operations.values()]) });
 		if (path === "/v3/events/modifiers")
 			return json({ success: false, message: "Deprecated endpoint" }, 410);
+		if (req.method === "GET" && path === "/v5/accounts") {
+			return json(
+				{
+					success: false,
+					message: "This endpoint is closed. Use /v6/accounts.",
+				},
+				410,
+			);
+		}
 		const resource = path.split("/")[2] as Resource;
-		if (resources.includes(resource) && path === `/v5/${resource}`) {
+		const version = resource === "accounts" ? "v6" : "v5";
+		if (resources.includes(resource) && path === `/${version}/${resource}`) {
 			if (req.method === "GET") return this.page(resource, req);
 			if (
 				req.method === "PATCH" &&
