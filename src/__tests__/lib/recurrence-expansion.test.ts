@@ -311,6 +311,24 @@ describe("bounded recurring event reads", () => {
 		).toEqual([]);
 	});
 
+	test("untouched weekly series shows every instance across a multi-week window", () => {
+		const pairs = read(
+			[master()],
+			new Date("2026-09-28T07:00:00Z"),
+			new Date("2026-10-19T07:00:00Z"),
+		);
+		// Three full weeks of Mon-Fri instances at 17:45 PT (00:45Z).
+		expect(pairs).toHaveLength(15);
+		expect(pairs[0]?.occurrence.start.toISOString()).toBe(
+			"2026-09-29T00:45:00.000Z",
+		);
+		expect(pairs.at(-1)?.occurrence.start.toISOString()).toBe(
+			"2026-10-17T00:45:00.000Z",
+		);
+		const starts = pairs.map((p) => p.occurrence.start.toISOString());
+		expect(new Set(starts).size).toBe(starts.length);
+	});
+
 	test("malformed rules, zones, deleted or cancelled masters do not synthesize", () => {
 		for (const overrides of [
 			{ recurrence: ["RRULE:INVALID"] },
@@ -321,5 +339,192 @@ describe("bounded recurring event reads", () => {
 		] satisfies Partial<Event>[]) {
 			expect(expandRecurringEvents([master(overrides)], from, to)).toEqual([]);
 		}
+	});
+});
+
+describe("Dec 2026 evening architecture (2026-12-25 incident regression)", () => {
+	// Fixtures mirror the real gen-411 cache masters: Akiflow-native series
+	// (hidden=false) created 2026-12-21. Daily anchors are the UTC instants of
+	// the first PT evening (Sat Dec 26); weekday anchors start Mon Dec 28.
+	// PT days in December are PST (UTC-8), so a PT day is 08:00Z to 08:00Z.
+	const ptDay = (day: string) => {
+		const start = new Date(`${day}T08:00:00.000Z`);
+		return { from: start, to: new Date(start.getTime() + 86_400_000) };
+	};
+	const dailyMaster = (
+		id: string,
+		title: string,
+		start: string,
+		end: string,
+	): Event =>
+		event({
+			id,
+			recurring_id: id,
+			title,
+			hidden: false,
+			recurrence: ["RRULE:FREQ=DAILY"],
+			start_time: start,
+			end_time: end,
+			start_datetime_tz: "America/Los_Angeles",
+		});
+	const dailySeries: Event[] = [
+		dailyMaster(
+			"tidus",
+			"Walk + feed Tidus",
+			"2026-12-27T01:45:00.000Z",
+			"2026-12-27T02:00:00.000Z",
+		),
+		dailyMaster(
+			"dinner",
+			"Dinner",
+			"2026-12-27T02:00:00.000Z",
+			"2026-12-27T02:30:00.000Z",
+		),
+		dailyMaster(
+			"unstructured",
+			"Unstructured time",
+			"2026-12-27T02:30:00.000Z",
+			"2026-12-27T03:30:00.000Z",
+		),
+		dailyMaster(
+			"study",
+			"Study",
+			"2026-12-27T03:30:00.000Z",
+			"2026-12-27T06:00:00.000Z",
+		),
+		dailyMaster(
+			"drive-gym",
+			"Drive to gym",
+			"2026-12-27T06:00:00.000Z",
+			"2026-12-27T06:15:00.000Z",
+		),
+		dailyMaster(
+			"gym",
+			"Gym",
+			"2026-12-27T06:15:00.000Z",
+			"2026-12-27T07:15:00.000Z",
+		),
+		dailyMaster(
+			"drive-home",
+			"Drive home from gym",
+			"2026-12-27T07:15:00.000Z",
+			"2026-12-27T07:30:00.000Z",
+		),
+		dailyMaster(
+			"bed",
+			"Prepare for bed",
+			"2026-12-27T07:30:00.000Z",
+			"2026-12-27T08:00:00.000Z",
+		),
+	];
+	const weekdayMaster = (
+		id: string,
+		title: string,
+		start: string,
+		end: string,
+	): Event =>
+		event({
+			id,
+			recurring_id: id,
+			title,
+			hidden: false,
+			recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"],
+			start_time: start,
+			end_time: end,
+			start_datetime_tz: "America/Los_Angeles",
+		});
+	const weekdaySeries: Event[] = [
+		weekdayMaster(
+			"get-ready",
+			"Get ready",
+			"2026-12-28T16:00:00.000Z",
+			"2026-12-28T16:20:00.000Z",
+		),
+		weekdayMaster(
+			"drive-work",
+			"Drive to work",
+			"2026-12-28T16:20:00.000Z",
+			"2026-12-28T16:30:00.000Z",
+		),
+		weekdayMaster(
+			"drive-home-work",
+			"Drive home",
+			"2026-12-29T01:30:00.000Z",
+			"2026-12-29T01:45:00.000Z",
+		),
+	];
+	const eveningTitles = [
+		"Walk + feed Tidus",
+		"Dinner",
+		"Unstructured time",
+		"Study",
+		"Drive to gym",
+		"Gym",
+		"Drive home from gym",
+		"Prepare for bed",
+	];
+	const all = [...dailySeries, ...weekdaySeries];
+	const titlesOn = (day: string, records: Event[] = all) => {
+		const { from: f, to: t } = ptDay(day);
+		return read(records, f, t).map((p) => p.occurrence.title);
+	};
+
+	test("Sat Dec 26 PT: daily anchors show exactly once, in order", () => {
+		const { from: f, to: t } = ptDay("2026-12-26");
+		const pairs = read(all, f, t);
+		expect(pairs.map((p) => p.occurrence.title)).toEqual(eveningTitles);
+		// The anchor slot is the master record itself, never a virtual twin.
+		expect(pairs[0]?.raw.id).toBe("tidus");
+		expect(pairs.every((p) => !p.raw.id.startsWith("virtual:"))).toBe(true);
+	});
+
+	test("Sun Dec 27 PT: daily virtuals show exactly once, in order", () => {
+		const { from: f, to: t } = ptDay("2026-12-27");
+		const pairs = read(all, f, t);
+		expect(pairs.map((p) => p.occurrence.title)).toEqual(eveningTitles);
+		expect(pairs.every((p) => p.raw.id.startsWith("virtual:"))).toBe(true);
+	});
+
+	test("Mon Dec 28 PT: weekday anchors plus daily virtuals, no duplicates", () => {
+		const { from: f, to: t } = ptDay("2026-12-28");
+		const pairs = read(all, f, t);
+		expect(pairs.map((p) => p.occurrence.title)).toEqual([
+			"Get ready",
+			"Drive to work",
+			"Drive home",
+			...eveningTitles,
+		]);
+		const keys = pairs.map(
+			(p) => `${p.occurrence.title}|${p.occurrence.start.toISOString()}`,
+		);
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	test("cancelled exceptions of the retired corgi series do not resurrect", () => {
+		const retired = master({
+			recurrence: [
+				"RRULE:FREQ=WEEKLY;UNTIL=20261226T075959Z;BYDAY=MO,TU,WE,TH,FR",
+			],
+		});
+		const cancelled = (slot: string): Event =>
+			event({
+				id: `cancelled-${slot}`,
+				recurring_id: "d2fff2a5",
+				original_start_time: slot,
+				start_time: null,
+				end_time: null,
+				status: "cancelled",
+				recurrence_exception: true,
+			});
+		const records = [
+			retired,
+			cancelled("2026-12-24T01:45:00.000Z"),
+			cancelled("2026-12-25T01:45:00.000Z"),
+			cancelled("2026-12-26T01:45:00.000Z"),
+		];
+		// Fri Dec 25 PT: the day's only corgi slot (Dec 26 01:45Z) is cancelled.
+		expect(titlesOn("2026-12-25", records)).toEqual([]);
+		// A week earlier the same series still expands normally.
+		expect(titlesOn("2026-12-18", records)).toEqual(["Walk + feed corgi"]);
 	});
 });
