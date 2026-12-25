@@ -17,6 +17,17 @@ jobs:
         # Extend this list to exercise additional host timezones.
         os: [ubuntu-latest, macos-latest]
         timezone: [UTC, America/Los_Angeles]
+        exclude:
+          # No macOS x America/Los_Angeles leg: GitHub cancels hosted
+          # macOS arm64 jobs that get no runner within ~15 minutes
+          # ("The job was not acquired by Runner of type hosted"), which
+          # turned both 2026-12-25 runs red even though every job that
+          # actually ran passed. Timezone coverage is kept on Ubuntu and
+          # macOS coverage is kept in UTC, so dropping this one
+          # combination loses no axis while halving demand for the
+          # scarce macOS runners.
+          - os: macos-latest
+            timezone: America/Los_Angeles
     env:
       TZ: ${{ matrix.timezone }}
       AF_API_BASE: http://127.0.0.1:1
