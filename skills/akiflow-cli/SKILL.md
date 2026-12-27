@@ -65,7 +65,7 @@ Complete tasks only when the user asks. Task deletion requires explicit user aut
 
 Dates are local calendar dates; use explicit `YYYY-MM-DD`. Timed creation accepts `--timezone <IANA>` with flag > selected profile’s `config.json` > host precedence. Task plan/snooze and event update preserve the existing record's zone ahead of profile/host unless explicitly overridden. DST gaps are rejected; ambiguous folds require `--fold first|second`.
 
-`task plan --date` without `--at` preserves an existing timed task's wall-clock time; use `--clear-time` for date-only. Snooze `m`/`h` units add elapsed time; `d`/`w` preserve wall-clock time across DST. Slot update does **not** accept `--timezone`/`--fold`; it preserves and interprets timing in the stored slot timezone. Inspect the preview's UTC instants.
+`task plan --date` without `--at` preserves an existing timed task's wall-clock time; use `--clear-time` for date-only. `task plan --inbox` un-plans a task back to the inbox (clears date/datetime, sets status 1) and cannot be combined with `--date`/`--at`/`--clear-time`. Snooze `m`/`h` units add elapsed time; `d`/`w` preserve wall-clock time across DST. Slot update does **not** accept `--timezone`/`--fold`; it preserves and interprets timing in the stored slot timezone. Inspect the preview's UTC instants.
 
 ## Calendars and availability
 
