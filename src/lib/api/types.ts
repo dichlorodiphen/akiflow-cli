@@ -147,7 +147,7 @@ export interface UpdateTaskPayload {
 	global_updated_at: string;
 	title?: string;
 	description?: string;
-	date?: string;
+	date?: string | null;
 	datetime?: string | null;
 	datetime_tz?: string | null;
 	duration?: number;

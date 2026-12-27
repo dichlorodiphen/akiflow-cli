@@ -4,6 +4,7 @@ isolateTaskCache();
 
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import * as fs from "node:fs";
+import { join } from "node:path";
 import { taskPlanCommand, taskUpdateCommand } from "../../commands/task/index";
 import * as storage from "../../lib/auth/storage";
 
@@ -451,10 +452,128 @@ describe("taskPlanCommand", () => {
 		).rejects.toThrow();
 
 		expect(consoleErrorSpy).toHaveBeenCalledWith(
-			"Error: Either --date or --at must be specified.",
+			"Error: Either --date, --at, or --inbox must be specified.",
 		);
 
 		consoleErrorSpy.mockRestore();
 		processExitSpy.mockRestore();
+	});
+
+	it("moves task back to inbox with --inbox", async () => {
+		// given
+		fetchSpy.mockImplementation(() =>
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						success: true,
+						message: null,
+						data: [{ id: "task-uuid-1" }],
+					}),
+					{
+						status: 200,
+					},
+				),
+			),
+		);
+		const consoleLogSpy = spyOn(console, "log");
+
+		// when
+		await taskPlanCommand.run!({
+			args: { id: "task-uuid-1", inbox: true, _: [] },
+			rawArgs: [],
+		} as any);
+
+		// then
+		expect(fetchSpy).toHaveBeenCalled();
+		const fetchCall =
+			fetchSpy.mock.calls.find((c: any) => c[1]?.body) ??
+			fetchSpy.mock.calls[0];
+		const requestBody = JSON.parse(fetchCall[1]?.body as string);
+		expect(requestBody[0]).toMatchObject({
+			id: "task-uuid-1",
+			date: null,
+			datetime: null,
+			datetime_tz: null,
+			status: 1,
+		});
+		expect(consoleLogSpy).toHaveBeenCalledWith(
+			expect.stringContaining("Operation accepted"),
+		);
+
+		consoleLogSpy.mockRestore();
+	});
+
+	it("exits with error when --inbox is combined with --date", async () => {
+		// given
+		const consoleErrorSpy = spyOn(console, "error");
+		const processExitSpy = spyOn(process, "exit").mockImplementation(() => {
+			throw new Error("process.exit");
+		});
+
+		// when/then
+		await expect(
+			taskPlanCommand.run!({
+				args: {
+					id: "task-uuid-1",
+					inbox: true,
+					date: "2026-02-10",
+					at: undefined,
+					_: [],
+				},
+				rawArgs: [],
+			} as any),
+		).rejects.toThrow();
+
+		expect(consoleErrorSpy).toHaveBeenCalledWith(
+			"Error: --inbox cannot be combined with --date, --at, or --clear-time.",
+		);
+		expect(fetchSpy).not.toHaveBeenCalled();
+
+		consoleErrorSpy.mockRestore();
+		processExitSpy.mockRestore();
+	});
+
+	it("previews --inbox with --dry-run without writing", async () => {
+		// given
+		fs.writeFileSync(
+			join(process.env.AF_CACHE_DIR!, "tasks.jsonl"),
+			JSON.stringify({
+				id: "task-uuid-1",
+				title: "Task 1",
+				date: "2026-12-27",
+				datetime: null,
+				datetime_tz: null,
+				status: 2,
+			}),
+		);
+		const consoleLogSpy = spyOn(console, "log");
+
+		// when
+		await taskPlanCommand.run!({
+			args: {
+				id: "task-uuid-1",
+				inbox: true,
+				"dry-run": true,
+				json: true,
+				_: [],
+			},
+			rawArgs: [],
+		} as any);
+
+		// then
+		expect(fetchSpy).not.toHaveBeenCalled();
+		const printed = consoleLogSpy.mock.calls
+			.map((call: any[]) => String(call[0]))
+			.join("\n");
+		const preview = JSON.parse(printed);
+		expect(preview.mode).toBe("dry-run");
+		expect(preview.items[0].after).toEqual({
+			date: null,
+			datetime: null,
+			datetime_tz: null,
+			status: 1,
+		});
+
+		consoleLogSpy.mockRestore();
 	});
 });

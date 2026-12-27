@@ -56,7 +56,7 @@ af task list [--today|--date <date>|--from <date> --to <date>] [--json|--raw]
 af task create <title> [--today|--date <date>] [--at HH:MM] [--duration <duration>] [--timezone <IANA>] [--fold first|second]
 af task complete <task-id-or-short-id> [more ids...]
 af task update <task-id> [--title <text>] [--description <text>|--description-file <path>] [--duration <duration>] [--project <project-id>] [--priority 1|2|3]
-af task plan <task-id> [--date <date>] [--at HH:MM] [--clear-time] [--timezone <IANA>] [--fold first|second]
+af task plan <task-id> [--date <date>] [--at HH:MM] [--clear-time] [--inbox] [--timezone <IANA>] [--fold first|second]
 af task snooze <task-id> --duration <duration> [--timezone <IANA>] [--fold first|second]
 af task delete <task-id>
 ```
@@ -82,6 +82,8 @@ Task/event scheduling and slot creation accept `--timezone <IANA>` (e.g., `Ameri
 The task's `datetime_tz` is preserved. During migration, `task plan --date --at` remains the verified operational path for precise scheduling.
 
 **Date-only planning:** `af task plan <id> --date 2026-10-05` (without `--at`) on a timed task preserves the existing wall-clock time by default (moves 9:00 AM to 9:00 AM on the new date). Use `--clear-time` to explicitly convert to date-only (all-day).
+
+**Un-planning:** `af task plan <id> --inbox` moves a task back to the inbox: it clears the date, datetime, and timezone and sets status to 1 (inbox). It cannot be combined with `--date`, `--at`, or `--clear-time`.
 
 **DST policy:** Times that don't exist (e.g., 2:30 AM on spring-forward day) are rejected with a clear error — never silently shifted. Ambiguous times (e.g., 1:30 AM on fall-back day, occurs twice) require `--fold first|second` — never guessed.
 

@@ -229,7 +229,7 @@ export const taskPlanCommand = defineCommand({
 	meta: {
 		name: "plan",
 		description:
-			"Schedule task for a specific date. Date-only --date preserves the task's wall-clock time by default; use --clear-time to make it date-only.",
+			"Schedule task for a specific date, or return it to the inbox with --inbox. Date-only --date preserves the task's wall-clock time by default; use --clear-time to make it date-only.",
 	},
 	args: {
 		...dryRunArgs,
@@ -259,6 +259,11 @@ export const taskPlanCommand = defineCommand({
 			description:
 				"Remove the time component, making the task date-only (all-day)",
 		},
+		inbox: {
+			type: "boolean",
+			description:
+				"Move the task back to the inbox: clear its date and time and set status to 1 (inbox). Cannot be combined with --date, --at, or --clear-time.",
+		},
 		timezone: {
 			type: "string",
 			description:
@@ -275,6 +280,7 @@ export const taskPlanCommand = defineCommand({
 		const dateArg = context.args.date as string | undefined;
 		const atArg = context.args.at as string | undefined;
 		const clearTime = context.args["clear-time"] === true;
+		const toInbox = context.args.inbox === true;
 		const taskId = resolveTaskIdentifier(
 			id,
 			context.args.snapshot as string | undefined,
@@ -292,6 +298,42 @@ export const taskPlanCommand = defineCommand({
 		if (clearTime && atArg) {
 			console.error("Error: --clear-time cannot be combined with --at.");
 			process.exit(2);
+		}
+
+		if (toInbox && (dateArg || atArg || clearTime)) {
+			console.error(
+				"Error: --inbox cannot be combined with --date, --at, or --clear-time.",
+			);
+			process.exit(2);
+		}
+
+		if (toInbox) {
+			// Un-plan: inbox state is status 1 with no schedule fields set.
+			const client = createClient();
+			const inboxPayload: UpdateTaskPayload = {
+				id: taskId,
+				date: null,
+				datetime: null,
+				datetime_tz: null,
+				status: 1,
+				global_updated_at: new Date().toISOString(),
+			};
+
+			if (context.args["dry-run"]) {
+				printDryRun(
+					[previewItem(await cachedTask(taskId), inboxPayload)],
+					context.args.json === true,
+				);
+				return;
+			}
+			await submitTaskMutation(
+				client,
+				"task plan",
+				context.args,
+				inboxPayload,
+				"plan",
+			);
+			return;
 		}
 
 		let dateStr: string;
@@ -324,7 +366,9 @@ export const taskPlanCommand = defineCommand({
 		} else if (atArg) {
 			dateStr = getTodayDate();
 		} else {
-			console.error("Error: Either --date or --at must be specified.");
+			console.error(
+				"Error: Either --date, --at, or --inbox must be specified.",
+			);
 			process.exit(2);
 		}
 
