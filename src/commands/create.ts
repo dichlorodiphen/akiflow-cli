@@ -423,10 +423,11 @@ export const createTaskCommand = defineCommand({
 			args["dry-run"] === true,
 		);
 		if (listId) task.listId = listId;
-		if (calendarId) {
-			task.calendar_id = calendarId;
-			task.status = 2;
-		}
+		if (calendarId) task.calendar_id = calendarId;
+		// The app files a task under Inbox unless status is 2 (planned), and
+		// the server stores null when no status is sent — so always send an
+		// explicit status: 2 when scheduled (date and/or datetime), else 1.
+		task.status = date || datetime ? 2 : 1;
 
 		if (args["dry-run"]) {
 			printDryRun([previewItem(null, task)], args.json === true);

@@ -7,7 +7,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEventCommand, createSlotCommand } from "../../commands/create";
+import {
+	createEventCommand,
+	createSlotCommand,
+	createTaskCommand,
+} from "../../commands/create";
 import * as storage from "../../lib/auth/storage";
 import * as cache from "../../lib/cache";
 import { expectReceiptOnlyCommandFailure } from "../helpers/receipt-only-command";
@@ -494,5 +498,102 @@ describe("create command", () => {
 		expect(operations[0].payload.event.description).toBe(
 			"Credit hold: $300\nBring ID.",
 		);
+	});
+
+	describe("createTaskCommand status", () => {
+		const echoTasks = async (
+			_url: string | URL | Request,
+			options?: RequestInit,
+		) =>
+			new Response(
+				JSON.stringify({
+					success: true,
+					message: null,
+					data: JSON.parse(options?.body as string),
+				}),
+				{ status: 200 },
+			);
+
+		const sentTask = () => {
+			const call = fetchSpy.mock.calls.find((c: any) =>
+				String(c[0]).endsWith("/v5/tasks"),
+			);
+			expect(call).toBeDefined();
+			return JSON.parse(call![1]?.body as string)[0];
+		};
+
+		it("sends status 2 for a date-only create so it lands planned, not in the inbox", async () => {
+			fetchSpy.mockImplementation(echoTasks);
+			const output = spyOn(console, "log").mockImplementation(() => {});
+			try {
+				await createTaskCommand.run!({
+					args: { title: "Date-only task", date: "2026-12-30", _: [] },
+					rawArgs: [],
+				} as any);
+				const task = sentTask();
+				expect(task.date).toBe("2026-12-30");
+				expect(task.datetime).toBeUndefined();
+				expect(task.calendar_id).toBeUndefined();
+				expect(task.status).toBe(2);
+			} finally {
+				output.mockRestore();
+			}
+		});
+
+		it("sends status 1 for an undated create so it lands in the inbox explicitly", async () => {
+			fetchSpy.mockImplementation(echoTasks);
+			const output = spyOn(console, "log").mockImplementation(() => {});
+			try {
+				await createTaskCommand.run!({
+					args: { title: "Someday task", _: [] },
+					rawArgs: [],
+				} as any);
+				const task = sentTask();
+				expect(task.date).toBeUndefined();
+				expect(task.datetime).toBeUndefined();
+				expect(task.status).toBe(1);
+			} finally {
+				output.mockRestore();
+			}
+		});
+
+		it("sends status 2 and the default calendar for a timed create", async () => {
+			readResourceSpy.mockResolvedValue([
+				{
+					id: "cal-123",
+					akiflow_account_id: "akiflow-account-1",
+					akiflow_primary: true,
+					primary: true,
+					connector_id: "google",
+					origin_id: "person@example.com",
+					origin_account_id: "google-account-1",
+					title: "Personal",
+					color: "#7986cb",
+					read_only: false,
+					hidden_at: null,
+					deleted_at: null,
+				},
+			] as any);
+			fetchSpy.mockImplementation(echoTasks);
+			const output = spyOn(console, "log").mockImplementation(() => {});
+			try {
+				await createTaskCommand.run!({
+					args: {
+						title: "Timed task",
+						date: "2026-12-30",
+						at: "09:00",
+						timezone: "UTC",
+						_: [],
+					},
+					rawArgs: [],
+				} as any);
+				const task = sentTask();
+				expect(task.datetime).toBe("2026-12-30T09:00:00.000Z");
+				expect(task.calendar_id).toBe("cal-123");
+				expect(task.status).toBe(2);
+			} finally {
+				output.mockRestore();
+			}
+		});
 	});
 });

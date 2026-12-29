@@ -26,6 +26,12 @@ describe("taskStateOf", () => {
 		expect(taskStateOf(task({ status: 1 }))).toBe("inbox");
 	});
 
+	test("status=null → 'inbox' (server never set it; the app files it as inbox)", () => {
+		expect(taskStateOf(task({ status: null as unknown as TaskStatus }))).toBe(
+			"inbox",
+		);
+	});
+
 	test("status=2 done=false → 'planned'", () => {
 		expect(taskStateOf(task({ status: 2, done: false }))).toBe("planned");
 	});

@@ -239,6 +239,81 @@ describe("Workstream F: rescheduling and timezone primitives", () => {
 		expect(task.datetime_tz).toBe("America/New_York");
 	});
 
+	// Planning an inbox task must send status 2, or the app keeps it in the inbox.
+	test("plan of an inbox task sends status 2 with the date", async () => {
+		server.seed("tasks", [
+			{
+				id: taskId,
+				title: "Inbox task",
+				date: null,
+				datetime: null,
+				datetime_tz: null,
+				status: 1,
+			} as never,
+		]);
+		const result = await cli.run([
+			"task",
+			"plan",
+			taskId,
+			"--date",
+			"2026-10-05",
+		]);
+		expect(result.exitCode).toBe(0);
+		const patch = JSON.parse(
+			server.requests.find((r) => r.method === "PATCH")!.body,
+		)[0];
+		expect(patch.date).toBe("2026-10-05");
+		expect(patch.status).toBe(2);
+	});
+
+	// Snoozing a date-only task shifts its date and sends status 2.
+	test("snooze of a date-only task sends status 2", async () => {
+		server.seed("tasks", [
+			{
+				id: taskId,
+				title: "Date-only task",
+				date: "2026-09-30",
+				datetime: null,
+				datetime_tz: null,
+				status: 1,
+			} as never,
+		]);
+		const result = await cli.run([
+			"task",
+			"snooze",
+			taskId,
+			"--duration",
+			"1d",
+		]);
+		expect(result.exitCode).toBe(0);
+		const patch = JSON.parse(
+			server.requests.find((r) => r.method === "PATCH")!.body,
+		)[0];
+		expect(patch.date).toBe("2026-10-01");
+		expect(patch.status).toBe(2);
+	});
+
+	// Snoozing a timed task also sends status 2.
+	test("snooze of a timed task sends status 2", async () => {
+		server.scenarios.snooze(
+			taskId,
+			"2026-09-30T16:00:00.000Z",
+			"America/Los_Angeles",
+		);
+		const result = await cli.run([
+			"task",
+			"snooze",
+			taskId,
+			"--duration",
+			"1d",
+		]);
+		expect(result.exitCode).toBe(0);
+		const patch = JSON.parse(
+			server.requests.find((r) => r.method === "PATCH")!.body,
+		)[0];
+		expect(patch.status).toBe(2);
+	});
+
 	// Invalid timezone is rejected.
 	test("task create rejects invalid --timezone", async () => {
 		const result = await cli.run([

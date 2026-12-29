@@ -136,6 +136,8 @@ describe("taskPlanCommand", () => {
 		expect(requestBody[0].date).toBe("2026-02-10");
 		expect(requestBody[0].datetime).toBeUndefined();
 		expect(requestBody[0].datetime_tz).toBeUndefined();
+		// Planning must mark the task planned, or the app keeps it in the inbox.
+		expect(requestBody[0].status).toBe(2);
 		expect(consoleLogSpy).toHaveBeenCalledWith(
 			expect.stringContaining("Operation accepted"),
 		);
@@ -256,6 +258,7 @@ describe("taskPlanCommand", () => {
 		expect(requestBody[0].date).toBe("2026-02-10");
 		expect(requestBody[0].datetime).toBeTruthy();
 		expect(requestBody[0].datetime_tz).toBeTruthy();
+		expect(requestBody[0].status).toBe(2);
 		expect(consoleLogSpy).toHaveBeenCalledWith(
 			expect.stringContaining("Operation accepted"),
 		);
