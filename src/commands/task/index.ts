@@ -416,6 +416,9 @@ export const taskPlanCommand = defineCommand({
 		const updatePayload: UpdateTaskPayload = {
 			id: taskId,
 			date: dateStr,
+			// Planning schedules the task: without status 2 the app keeps it
+			// in the Inbox even though it has a date.
+			status: 2,
 			global_updated_at: timestamp,
 		};
 
@@ -614,6 +617,9 @@ export const taskSnoozeCommand = defineCommand({
 		const timestamp = new Date().toISOString();
 		const updatePayload: UpdateTaskPayload = {
 			id: taskId,
+			// Snoozing (re)schedules the task, so it must be planned (2),
+			// not left in the Inbox.
+			status: 2,
 			global_updated_at: timestamp,
 		};
 

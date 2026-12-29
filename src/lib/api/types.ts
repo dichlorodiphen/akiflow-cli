@@ -42,6 +42,7 @@ export interface ApiResponse<TData> {
 // Real values observed in /v5/tasks (HAR capture 2026-05-21, 544 tasks):
 //   1  = inbox / triage
 //   2  = planned (done is the boolean — status stays 2 when completed)
+//   null = never set (older CLI creates omitted it); the app shows Inbox
 //   9  = deleted tombstone (arrives with deleted_at != null)
 //   10 = trashed (arrives with trashed_at != null)
 //
@@ -55,12 +56,19 @@ export type TaskStatus = 0 | 1 | 2 | 9 | 10;
 export type TaskState = "inbox" | "planned" | "done" | "trashed" | "deleted";
 
 export function taskStateOf(
-	task: Pick<Task, "status" | "done" | "trashed_at" | "deleted_at">,
+	task: Omit<
+		Pick<Task, "status" | "done" | "trashed_at" | "deleted_at">,
+		"status"
+	> & {
+		// The server can store null (tasks created without an explicit
+		// status); the app files those under Inbox, so mirror that here.
+		status: TaskStatus | null;
+	},
 ): TaskState {
 	if (task.deleted_at != null || task.status === 9) return "deleted";
 	if (task.trashed_at != null || task.status === 10) return "trashed";
 	if (task.done) return "done";
-	if (task.status === 1) return "inbox";
+	if (task.status === 1 || task.status == null) return "inbox";
 	return "planned";
 }
 

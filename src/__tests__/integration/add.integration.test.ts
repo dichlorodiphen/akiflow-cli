@@ -42,4 +42,36 @@ describe("af task create (BDD)", () => {
 		const firstTask = Array.isArray(body) ? body[0] : body;
 		expect(firstTask.title).toBe("Test new task");
 	});
+
+	test("creates an undated task with explicit inbox status 1", async () => {
+		const result = await spawnCli(["task", "create", "Inbox task"], {
+			env: env.env,
+		});
+		expect(result.exitCode).toBe(0);
+
+		const patchReq = server.requests.find(
+			(r) => r.method === "PATCH" && r.url.pathname === "/v5/tasks",
+		);
+		const body = JSON.parse(patchReq!.body);
+		const firstTask = Array.isArray(body) ? body[0] : body;
+		expect(firstTask.date).toBeUndefined();
+		expect(firstTask.status).toBe(1);
+	});
+
+	test("creates a date-only task with planned status 2", async () => {
+		const result = await spawnCli(
+			["task", "create", "Dated task", "--date", "2026-12-30"],
+			{ env: env.env },
+		);
+		expect(result.exitCode).toBe(0);
+
+		const patchReq = server.requests.find(
+			(r) => r.method === "PATCH" && r.url.pathname === "/v5/tasks",
+		);
+		const body = JSON.parse(patchReq!.body);
+		const firstTask = Array.isArray(body) ? body[0] : body;
+		expect(firstTask.date).toBe("2026-12-30");
+		expect(firstTask.datetime).toBeUndefined();
+		expect(firstTask.status).toBe(2);
+	});
 });
