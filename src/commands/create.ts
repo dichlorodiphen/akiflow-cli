@@ -63,7 +63,11 @@ import {
 } from "../lib/timezone";
 import { resolveEffectiveTimezone } from "../lib/timezone-profile";
 import { verifyEventFields } from "../lib/verification";
-import { verificationOptions, verifyFlag } from "../lib/verify-flag";
+import {
+	verificationOptions,
+	verificationOptionsWithBaseline,
+	verifyFlag,
+} from "../lib/verify-flag";
 
 function stringValues(value: unknown): string[] {
 	if (value == null) return [];
@@ -918,6 +922,10 @@ export const createEventCommand = defineCommand({
 		// Explicit create intent: the operation kind is fixed here, never
 		// inferred from the payload's status/origin_id fields.
 		const operation = buildCreateEventOperation(eventPayload, sendUpdates);
+		const verifyOpts =
+			args.verify === true
+				? await verificationOptionsWithBaseline("events")
+				: verificationOptions();
 		const response = await client.submitEventOperations([operation]);
 		const receipt = response.receipts[0];
 		// Provenance for the delete guard: the CLI submits a
@@ -941,7 +949,7 @@ export const createEventCommand = defineCommand({
 						client,
 						receipt.event_id,
 						eventExpectedFields(eventPayload),
-						verificationOptions(),
+						verifyOpts,
 					)
 				: null;
 		if (receipt?.status === "pending" && verification?.status === "verified") {

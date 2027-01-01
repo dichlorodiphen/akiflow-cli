@@ -49,7 +49,10 @@ import {
 	type VerificationResult,
 	verifyEventDeleted,
 } from "../lib/verification";
-import { verificationOptions } from "../lib/verify-flag";
+import {
+	verificationOptions,
+	verificationOptionsWithBaseline,
+} from "../lib/verify-flag";
 import {
 	buildAttendeePatchIntent,
 	collectAttendeeEmails,
@@ -766,6 +769,10 @@ async function runBatchEventAttendees(
 	}
 
 	const changes = changedItems(planned);
+	const verifyOpts =
+		args.verify === true
+			? await verificationOptionsWithBaseline("events")
+			: verificationOptions();
 	const response =
 		changes.length > 0
 			? await client.submitEventOperations(changes.map((item) => item.payload))
@@ -786,7 +793,7 @@ async function runBatchEventAttendees(
 				receipt.event_id,
 				mode === "add" ? (item?.emails ?? []) : [],
 				mode === "remove" ? (item?.emails ?? []) : [],
-				verificationOptions(),
+				verifyOpts,
 			);
 			if (isReadOnlyCanonical(verification.observed)) {
 				if (verification.observed)
@@ -929,6 +936,10 @@ async function runBatchEventDelete(
 	}
 
 	const changes = changedItems(planned);
+	const verifyOpts =
+		args.verify === true
+			? await verificationOptionsWithBaseline("events")
+			: verificationOptions();
 	const response = await client.submitEventOperations(
 		changes.map((item) => item.payload),
 	);
@@ -944,11 +955,7 @@ async function runBatchEventDelete(
 			if (receipt.status === "accepted")
 				verifications.set(
 					receipt.event_id,
-					await verifyEventDeleted(
-						client,
-						receipt.event_id,
-						verificationOptions(),
-					),
+					await verifyEventDeleted(client, receipt.event_id, verifyOpts),
 				);
 		}
 	}

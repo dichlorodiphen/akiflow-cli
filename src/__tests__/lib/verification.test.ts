@@ -256,6 +256,70 @@ describe("fresh event verification", () => {
 		expect(result.status).toBe("verified");
 		expect(result.observed?.read_only).toBe(true);
 	});
+	it("verifies from a pre-mutation baseline using delta scans only", async () => {
+		const fake = transport((_path, params) =>
+			params.sync_token === "baseline"
+				? page([event], { sync_token: "after-1" })
+				: page([], { sync_token: "after-x" }),
+		);
+		const result = await verifyEventFields(fake.client, event.id, expected, {
+			...bounds,
+			baselineSyncToken: "baseline",
+		});
+		expect(result.status).toBe("verified");
+		expect(fake.calls.map((call) => call.params.sync_token)).toEqual([
+			"baseline",
+		]);
+	});
+	it("advances the delta baseline between polls until the change lands", async () => {
+		let scans = 0;
+		const fake = transport((_path, params) => {
+			scans++;
+			return params.sync_token === "baseline"
+				? page([], { sync_token: "after-1" })
+				: page([event], { sync_token: "after-2" });
+		});
+		const result = await verifyEventFields(fake.client, event.id, expected, {
+			...bounds,
+			baselineSyncToken: "baseline",
+		});
+		expect(result.status).toBe("verified");
+		expect(scans).toBe(2);
+		expect(fake.calls.map((call) => call.params.sync_token)).toEqual([
+			"baseline",
+			"after-1",
+		]);
+	});
+	it("falls back to tokenless full scans when the delta token is rejected", async () => {
+		const fake = transport((_path, params) =>
+			params.sync_token
+				? { success: false, message: "Invalid or expired sync_token", data: [] }
+				: page([event], { sync_token: "full-1" }),
+		);
+		const result = await verifyEventFields(fake.client, event.id, expected, {
+			...bounds,
+			baselineSyncToken: "stale",
+		});
+		expect(result.status).toBe("verified");
+		expect(fake.calls.map((call) => call.params.sync_token)).toEqual([
+			"stale",
+			undefined,
+		]);
+	});
+	it("verifies a deletion tombstone delivered by delta scan", async () => {
+		const fake = transport((_path, params) =>
+			params.sync_token === "baseline"
+				? page([{ ...event, deleted_at: "2026-06-20T16:00:01Z" }], {
+						sync_token: "after-1",
+					})
+				: page([], { sync_token: "after-x" }),
+		);
+		const result = await verifyEventDeleted(fake.client, event.id, {
+			...bounds,
+			baselineSyncToken: "baseline",
+		});
+		expect(result.status).toBe("verified");
+	});
 	it("validates bounds and does no reads for an elapsed deadline", async () => {
 		const fake = transport(() => page([event]));
 		expect(

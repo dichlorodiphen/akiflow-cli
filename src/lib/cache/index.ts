@@ -50,20 +50,30 @@ async function syncPass(
 		try {
 			const tokens: Tokens = cold ? {} : await readTokens(base);
 			const summary = {} as Record<Resource, ResourceSyncSummary>;
-			for (const resource of resources) {
+			// Sync resources concurrently: each resource writes only its own
+			// file in the staging directory and pages independently, so the
+			// pass takes the slowest resource's time instead of the sum.
+			// Token/summary bookkeeping is applied afterwards, in order.
+			const results = await Promise.all(
+				resources.map(async (resource) => {
+					const isAccounts = resource === "accounts";
+					// The first v6 sync must replace v5 observations without reusing their cursor.
+					const previousToken =
+						isAccounts && tokens.accounts_api_version !== 6
+							? null
+							: (tokens[resource] ?? null);
+					const result = await syncResource(client, {
+						resource,
+						keyOf: (r: { id: string }) => r.id,
+						apiPath: isAccounts ? "/v6/accounts" : undefined,
+						previousToken,
+						directory: stage,
+					});
+					return { resource, result };
+				}),
+			);
+			for (const { resource, result } of results) {
 				const isAccounts = resource === "accounts";
-				// The first v6 sync must replace v5 observations without reusing their cursor.
-				const previousToken =
-					isAccounts && tokens.accounts_api_version !== 6
-						? null
-						: (tokens[resource] ?? null);
-				const result = await syncResource(client, {
-					resource,
-					keyOf: (r: { id: string }) => r.id,
-					apiPath: isAccounts ? "/v6/accounts" : undefined,
-					previousToken,
-					directory: stage,
-				});
 				tokens[resource] = result.finalToken;
 				if (isAccounts) tokens.accounts_api_version = 6;
 				tokens.last_success_at ??= {};
@@ -314,6 +324,26 @@ export async function snapshotResources(
 		if (!current || current === pinned) throw error;
 		tokens = await readTokens(current);
 		return capture(current);
+	}
+}
+
+/**
+ * Current cached sync token for a resource, from the pinned generation.
+ * Mutation commands capture this BEFORE submitting a change and pass it to
+ * verification as `baselineSyncToken`, so verification can page deltas
+ * instead of rescanning the whole resource. Returns undefined when no
+ * generation or token exists (verification then falls back to full scans).
+ */
+export async function cachedSyncToken(
+	resource: Resource,
+): Promise<string | undefined> {
+	try {
+		const generation = pinGeneration();
+		if (!generation) return undefined;
+		const tokens = await readTokens(generation);
+		return tokens[resource] ?? undefined;
+	} catch {
+		return undefined;
 	}
 }
 

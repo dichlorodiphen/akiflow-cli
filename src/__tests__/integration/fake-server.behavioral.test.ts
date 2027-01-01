@@ -205,22 +205,42 @@ describe("working CLI controls against behavioral server (BDD)", () => {
 	test("401 refresh rotates isolated credentials and retries with the new token", async () => {
 		server.force401();
 		await rebuild();
-		const refresh = server.requests.find(
+		const refreshIndex = server.requests.findIndex(
 			(r) => r.url.pathname === "/oauth/refreshToken",
-		)!;
+		);
+		const refresh = server.requests[refreshIndex]!;
 		expect(JSON.parse(refresh.body)).toEqual({
 			client_id: "10",
 			refresh_token: "fake-refresh",
 		});
-		expect(server.requests[2]?.headers.authorization).not.toBe(
-			server.requests[0]?.headers.authorization,
-		);
 		const credentials = JSON.parse(
 			readFileSync(cli.env.credentialsPath, "utf8"),
 		);
-		expect(server.requests[2]?.headers.authorization).toBe(
-			`Bearer ${credentials.token}`,
-		);
+		// Rebuild syncs resources concurrently, so several requests can carry
+		// the old token before the refresh lands; what matters is that every
+		// request after the single refresh uses the rotated token, including
+		// the retry of a request first attempted with the old one.
+		const before = server.requests.slice(0, refreshIndex);
+		const after = server.requests.slice(refreshIndex + 1);
+		expect(before.length).toBeGreaterThan(0);
+		expect(
+			before.every(
+				(r) => r.headers.authorization !== `Bearer ${credentials.token}`,
+			),
+		).toBe(true);
+		expect(after.length).toBeGreaterThan(0);
+		expect(
+			after.every(
+				(r) => r.headers.authorization === `Bearer ${credentials.token}`,
+			),
+		).toBe(true);
+		expect(
+			after.some((r) =>
+				before.some(
+					(b) => b.method === r.method && b.url.pathname === r.url.pathname,
+				),
+			),
+		).toBe(true);
 		expect(credentials.refreshToken).toBe("fake-refresh");
 		expect(
 			server.requests.filter((r) => r.url.pathname === "/oauth/refreshToken"),
