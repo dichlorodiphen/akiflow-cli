@@ -7,6 +7,19 @@ export interface VerificationOptions {
 	/** Return after one scan, allowing callers to manage pending polling. */
 	singlePoll?: boolean;
 	maxPages?: number;
+	/**
+	 * Sync token captured BEFORE the mutation being verified. When set, each
+	 * poll is a delta scan: the first poll pages the changes since this token
+	 * and later polls continue from the previous poll's final token, so a
+	 * change that lands mid-verification appears in the next delta. This
+	 * avoids re-paginating the whole resource on every poll. Callers must
+	 * capture the token before submitting the mutation — a token captured
+	 * after the change is already visible cannot prove it, because the
+	 * change would not appear in the delta. If a delta request fails (for
+	 * example an expired token), the remaining polls fall back to tokenless
+	 * full scans, preserving the previous behaviour.
+	 */
+	baselineSyncToken?: string;
 }
 
 export interface VerificationResult<T> {
@@ -134,11 +147,17 @@ async function verifyFields<T extends { id: string }>(
 		differingFields,
 		...(error ? { error } : {}),
 	});
+	// Delta mode (opt-in via baselineSyncToken): each poll pages only the
+	// changes since the previous poll's final token instead of rescanning
+	// the whole resource. A failed delta poll disables delta mode so the
+	// next poll is a tokenless full scan, as before.
+	let deltaCursor: string | undefined = opts.baselineSyncToken;
 	while (performance.now() < deadline) {
-		let cursor: string | undefined;
+		let cursor: string | undefined = deltaCursor;
 		const seen = new Set<string>();
 		const records = new Map<string, T>();
 		let complete = false;
+		let finalToken: string | undefined;
 		for (
 			let page = 0;
 			page < maxPages && performance.now() < deadline;
@@ -146,8 +165,10 @@ async function verifyFields<T extends { id: string }>(
 		) {
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			try {
-				// Client GET goes directly to HTTP; never use the local cache or a
-				// previous scan's sync token. Bound even a hung transport by the deadline.
+				// Client GET goes directly to HTTP; never use the local cache.
+				// Without a caller-supplied baselineSyncToken each scan restarts
+				// tokenless; with one, scans page deltas from the previous scan's
+				// final token. Bound even a hung transport by the deadline.
 				const response = await Promise.race([
 					client.get<T[]>(path, { limit: 2500, sync_token: cursor }),
 					new Promise<never>((_, reject) => {
@@ -161,6 +182,8 @@ async function verifyFields<T extends { id: string }>(
 				if (response.success !== true || !Array.isArray(response.data))
 					throw new Error(response.message ?? "Invalid verification response");
 				for (const record of response.data) records.set(record.id, record);
+				if (typeof response.sync_token === "string" && response.sync_token)
+					finalToken = response.sync_token;
 				if (response.has_next_page !== true) {
 					complete = true;
 					break;
@@ -175,6 +198,13 @@ async function verifyFields<T extends { id: string }>(
 			} finally {
 				if (timer !== undefined) clearTimeout(timer);
 			}
+		}
+		if (deltaCursor !== undefined) {
+			// Advance the delta baseline only on a complete scan; any failure
+			// (expired token, page limit, transport error) drops back to
+			// tokenless full scans for the remaining polls.
+			if (complete && finalToken) deltaCursor = finalToken;
+			else if (!complete) deltaCursor = undefined;
 		}
 		if (complete) {
 			error = undefined;

@@ -56,7 +56,11 @@ import {
 	verifyEventFields,
 	verifyEventInstanceDeleted,
 } from "../lib/verification";
-import { verificationOptions, verifyFlag } from "../lib/verify-flag";
+import {
+	verificationOptions,
+	verificationOptionsWithBaseline,
+	verifyFlag,
+} from "../lib/verify-flag";
 import { createEventCommand } from "./create";
 
 type MutableEvent = Record<string, unknown>;
@@ -661,6 +665,10 @@ export const eventUpdateCommand = defineCommand({
 					Object.hasOwn(changes, key),
 				),
 			);
+			const verifyOpts =
+				args.verify === true
+					? await verificationOptionsWithBaseline("events")
+					: verificationOptions();
 			const response = await client.submitEventOperations([
 				instance
 					? buildInstancePatch(instance, base, changes, sendUpdates)
@@ -680,7 +688,7 @@ export const eventUpdateCommand = defineCommand({
 					client,
 					event.id,
 					changes,
-					verificationOptions(),
+					verifyOpts,
 				);
 				verifications.set(event.id, verification);
 				if (verification.status === "verified" && verification.observed)
@@ -848,6 +856,10 @@ export const eventUpdateCommand = defineCommand({
 					changes,
 					sendUpdates,
 				);
+		const verifyOpts =
+			args.verify === true
+				? await verificationOptionsWithBaseline("events")
+				: verificationOptions();
 		const response = await client.submitEventOperations([operation]);
 		const receipt = response.receipts[0];
 		const verifications = new Map<string, VerificationResult<Event>>();
@@ -859,7 +871,7 @@ export const eventUpdateCommand = defineCommand({
 				client,
 				event.id,
 				changes,
-				verificationOptions(),
+				verifyOpts,
 			);
 			if (isReadOnlyCanonical(verification.observed)) {
 				verification.status = "mismatch";
@@ -1060,6 +1072,10 @@ export const eventDeleteCommand = defineCommand({
 				{ recurrence },
 				sendUpdates,
 			);
+			const verifyOpts =
+				args.verify === true
+					? await verificationOptionsWithBaseline("events")
+					: verificationOptions();
 			const response = await client.submitEventOperations([operation]);
 			const verifications = new Map<string, VerificationResult<Event>>();
 			if (
@@ -1070,7 +1086,7 @@ export const eventDeleteCommand = defineCommand({
 					client,
 					event.id,
 					{ recurrence },
-					verificationOptions(),
+					verifyOpts,
 				);
 				verifications.set(event.id, verification);
 				if (verification.status === "verified" && verification.observed)
@@ -1128,6 +1144,10 @@ export const eventDeleteCommand = defineCommand({
 					scopedEventOperationRoute(event, scope),
 					sendUpdates,
 				);
+		const verifyOpts =
+			args.verify === true
+				? await verificationOptionsWithBaseline("events")
+				: verificationOptions();
 		const response = await client.submitEventOperations([operation]);
 		const receipt = response.receipts[0];
 		if (receipt && receipt.status === "accepted") {
@@ -1139,12 +1159,8 @@ export const eventDeleteCommand = defineCommand({
 			args.verify === true
 		) {
 			const verification = instance
-				? await verifyEventInstanceDeleted(
-						client,
-						instance,
-						verificationOptions(),
-					)
-				: await verifyEventDeleted(client, event.id, verificationOptions());
+				? await verifyEventInstanceDeleted(client, instance, verifyOpts)
+				: await verifyEventDeleted(client, event.id, verifyOpts);
 			if (isReadOnlyCanonical(verification.observed)) {
 				verification.status = "mismatch";
 				verification.differingFields = [
@@ -1254,6 +1270,10 @@ async function runAttendeeCommand(
 		intent.changes,
 		intent.sendUpdates,
 	);
+	const verifyOpts =
+		args.verify === true
+			? await verificationOptionsWithBaseline("events")
+			: verificationOptions();
 	const response = await client.submitEventOperations([operation]);
 	const receipts = response.receipts;
 	const verifications = new Map<string, VerificationResult<Event>>();
@@ -1266,7 +1286,7 @@ async function runAttendeeCommand(
 			event.id,
 			mode === "add" ? requested : [],
 			mode === "remove" ? requested : [],
-			verificationOptions(),
+			verifyOpts,
 		);
 		if (
 			verification.observed &&

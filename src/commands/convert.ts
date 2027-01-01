@@ -51,7 +51,11 @@ import {
 	type VerificationResult,
 	verifyEventFields,
 } from "../lib/verification";
-import { verificationOptions, verifyFlag } from "../lib/verify-flag";
+import {
+	verificationOptions,
+	verificationOptionsWithBaseline,
+	verifyFlag,
+} from "../lib/verify-flag";
 import { buildCreateEventPayload } from "./create";
 
 const NAMED_RANGE_FLAGS: ReadonlyArray<NamedRange> = [
@@ -597,6 +601,7 @@ export const convertTasksCommand = defineCommand({
 				},
 			});
 		}
+		const verifyOpts = await verificationOptionsWithBaseline("events");
 		const receipts: MutationReceipt[] = toCreate.length
 			? (
 					await client.submitEventOperations(
@@ -658,7 +663,10 @@ export const convertTasksCommand = defineCommand({
 					client,
 					id,
 					eventExpectedFields(candidate.payload),
-					verificationOptions(),
+					// Pre-existing matches did not change in this run, so they
+					// cannot appear in a delta scan; only freshly submitted
+					// creations use the baseline.
+					candidate.match ? verificationOptions() : verifyOpts,
 				);
 				if (isReadOnlyCanonical(verification.observed)) {
 					if (verification.observed)
